@@ -81,6 +81,20 @@ function parseEmail(b: any): { item?: Item; reason?: string } {
 // Tin chứa các từ này không được xử lý (có thể là OTP hoặc mật khẩu)
 const OTP_RE = /\b(otp|ma xac thuc|mã xác thực|xac thuc|xác thực|mat khau|mật khẩu|password|ma giao dich|mã giao dịch)\b/i;
 const LINK_RE = /^\/link\s+([0-9a-f]{32})\s*$/i;
+// Tin ghi khoản trực tiếp: "<số tiền> <mã> <ghi chú>", ví dụ "500000 SK khám răng"
+const MANUAL_RE = /^(\d[\d.,]*)\s+([A-Za-z0-9]{2,6})(?:\s+(.*))?$/;
+const CODE_CH = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+// Tạo mã chuyển khoản MV + 6 ký tự, không trùng mã đã có
+async function newCodeDb(db: any): Promise<string> {
+  for (let k = 0; k < 10; k++) {
+    let c = "MV";
+    for (let i = 0; i < 6; i++) c += CODE_CH[Math.floor(Math.random() * CODE_CH.length)];
+    const { data } = await db.from("transactions").select("id").eq("data->>code", c).limit(1);
+    if (!data?.length) return c;
+  }
+  throw new Error("Không tạo được mã");
+}
 
 const say = (chat_id: number, text: string) =>
   fetch(`https://api.telegram.org/bot${Deno.env.get("TELEGRAM_BOT_TOKEN")}/sendMessage`, {
@@ -118,6 +132,35 @@ Deno.serve(async (req) => {
 
   if (OTP_RE.test(msg.text)) {
     await say(chatId, "Tin này có vẻ chứa OTP hoặc mật khẩu nên đã bỏ qua. Không chia sẻ tin như vậy.");
+    return ok();
+  }
+
+  // Tin ghi khoản trực tiếp: số tiền, mã hạng mục, ghi chú
+  const manual = String(msg.text).trim().match(MANUAL_RE);
+  if (manual) {
+    const { data: srow } = await db.from("settings").select("data").eq("user_id", linked.user_id).maybeSingle();
+    const s: any = srow?.data ?? {};
+    const token = manual[2].toUpperCase();
+    const inCat = (s.inTypes ?? []).find((c: any) => String(c.code ?? "").toUpperCase() === token);
+    const outCat = (s.outCats ?? []).find((c: any) => String(c.code ?? "").toUpperCase() === token);
+    if (inCat && outCat) { await say(chatId, `Mã ${token} đang trùng giữa khoản thu và khoản chi. Đổi mã trong MONEVO.`); return ok(); }
+    const cat = inCat ?? outCat;
+    if (!cat) { await say(chatId, `Không tìm thấy mã "${token}". Kiểm tra mã trong MONEVO, mục Thiết lập.`); return ok(); }
+    const amount = Number(manual[1].replace(/\D/g, ""));
+    if (!amount) { await say(chatId, "Số tiền không hợp lệ."); return ok(); }
+    const kind = inCat ? "in" : "out";
+    const wallets: any[] = s.wallets ?? [];
+    const wallet = wallets.find((w) => w.id === s.bankWallet)?.id ?? wallets.find((w) => w.id === "bank")?.id ?? wallets[0]?.id ?? "cash";
+    const desc = (manual[3] ?? "").trim().slice(0, 120);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const t: any = { id, kind, created: Date.now(), amount, date: today(), cat: cat.id, wallet, desc,
+      note: "Ghi qua Telegram", status: "done", code: await newCodeDb(db) };
+    if (kind === "in") t.source = "";
+    else { t.need = "need"; t.jar = (s.catJar ?? {})[cat.id] ?? ""; }
+    const { error } = await db.from("transactions").upsert({ id, user_id: linked.user_id, data: t });
+    if (error) { await say(chatId, "Lỗi ghi dữ liệu, vui lòng gửi lại sau."); return new Response("retry", { status: 500 }); }
+    const label = kind === "in" ? "thu" : "chi";
+    await say(chatId, `Đã ghi: ${label} ${amount.toLocaleString("vi-VN")} ₫, ${cat.name}${desc ? ", " + desc : ""}.`);
     return ok();
   }
 
