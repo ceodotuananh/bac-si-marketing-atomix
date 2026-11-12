@@ -1,0 +1,158 @@
+// MONEVO: nhận tin biến động số dư từ Telegram bot.
+// Người dùng chia sẻ thủ công tin Zalo của TPBank vào bot. Bot chỉ nhận tin từ tài khoản đã liên kết,
+// bỏ qua tin có OTP hoặc mật khẩu, rồi ghi vào bank_events để MONEVO xử lý như email.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
+const CODE_RE = /MV[A-HJKMNP-Z2-9]{6}/g;
+
+type Item = {
+  provider: string;
+  id: string;
+  direction: "in" | "out";
+  amount: number;
+  date: string;
+  content: string; // nội dung để hiển thị
+  search?: string; // văn bản để dò mã chuyển khoản (mặc định là content)
+  balance?: number | null; // số dư sau giao dịch, nếu ngân hàng báo
+};
+
+const reply = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// Ngày hiện tại theo giờ Việt Nam, dùng khi dịch vụ không gửi kèm ngày
+const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const dateOf = (v: unknown) => {
+  const m = String(v ?? "").match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : today();
+};
+
+// <parse-email>
+// Đọc email thông báo biến động số dư. Mỗi ngân hàng viết một kiểu nên đây là bộ đọc chung:
+// dựa vào dấu +/-, các từ như "giảm", "tăng", "ghi nợ", "ghi có", và chữ "Số dư".
+const UNIT = "(?:VND|VNĐ|VNd|đ|₫)";
+const num = (s: string) => Number(s.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "")) || 0;
+
+function parseEmail(b: any): { item?: Item; reason?: string } {
+  const text = `${b.subject ?? ""}\n${b.body ?? ""}`.replace(/ /g, " ").replace(/[ \t]+/g, " ");
+  const id = String(b.id ?? "");
+  if (!id) return { reason: "Thiếu mã email" };
+
+  // Số dư: tách ra trước để không nhầm với số tiền giao dịch
+  // Sau chữ "số dư" phải có dấu ":" hoặc đơn vị tiền, để không nhầm số tài khoản với số dư
+  const balM = text.match(new RegExp(`(?:số dư(?: khả dụng| cuối| hiện tại)?|\\bSD\\b|so du)\\s*(?:[:=]\\s*(\\d[\\d.,]*)|(\\d[\\d.,]*)\\s*${UNIT})`, "i"));
+  const balance = balM ? num(balM[1] ?? balM[2]) : null;
+  const rest = balM ? text.replace(balM[0], " ") : text;
+
+  let direction: "in" | "out" | null = null;
+  let amount = 0;
+  const sm = rest.match(new RegExp(`([+\\-−–])\\s*(\\d[\\d.,]*)\\s*${UNIT}`, "i"));
+  if (sm) {
+    direction = sm[1] === "+" ? "in" : "out";
+    amount = num(sm[2]);
+  } else {
+    const mm = rest.match(new RegExp(`(\\d[\\d.,]*)\\s*${UNIT}`, "i"));
+    if (mm) amount = num(mm[1]);
+    const o = rest.search(/giảm|trừ|ghi nợ|ghi no|debit|chuyển đi|thanh toán|rút/i);
+    const i = rest.search(/tăng|cộng|ghi có|ghi co|credit|nhận được|chuyển đến|tiền vào/i);
+    // Có cả hai loại từ thì lấy từ xuất hiện trước
+    if (o >= 0 && (i < 0 || o < i)) direction = "out";
+    else if (i >= 0) direction = "in";
+  }
+  if (!amount || !direction) return { reason: "Không nhận ra số tiền hoặc chiều thu chi" };
+
+  // Ngày giao dịch trong nội dung email, nếu không có thì dùng ngày nhận email
+  let date = dateOf(b.date);
+  const dm = text.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})/);
+  if (dm) {
+    const dd = +dm[1], mo = +dm[2];
+    const yy = dm[3].length === 2 ? 2000 + +dm[3] : +dm[3];
+    if (dd >= 1 && dd <= 31 && mo >= 1 && mo <= 12) {
+      date = `${yy}-${String(mo).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+    }
+  }
+
+  const cm = text.match(/(?:nội dung|noi dung|\bND\b|diễn giải|mô tả)\s*[:：]\s*([^\n|]+)/i);
+  // Cắt bỏ phần "Số dư ..." nếu nó nằm cùng dòng với nội dung
+  const content = (cm ? cm[1].replace(/\s*(?:số dư|\bSD\b|so du).*$/i, "") : String(b.subject ?? "")).trim().slice(0, 500);
+  return { item: { provider: "email", id, direction, amount, date, content, search: text, balance } };
+}
+// </parse-email>
+
+// Tin chứa các từ này không được xử lý (có thể là OTP hoặc mật khẩu)
+const OTP_RE = /\b(otp|ma xac thuc|mã xác thực|xac thuc|xác thực|mat khau|mật khẩu|password|ma giao dich|mã giao dịch)\b/i;
+const LINK_RE = /^\/link\s+([0-9a-f]{32})\s*$/i;
+
+const say = (chat_id: number, text: string) =>
+  fetch(`https://api.telegram.org/bot${Deno.env.get("TELEGRAM_BOT_TOKEN")}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id, text }),
+  }).catch(() => {});
+
+const ok = () => new Response("ok", { status: 200 });
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("", { status: 405 });
+  // Telegram gửi kèm mã bí mật đã đặt khi setWebhook. Sai mã thì từ chối
+  if (req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== Deno.env.get("TELEGRAM_WEBHOOK_SECRET"))
+    return new Response("forbidden", { status: 403 });
+
+  const upd: any = await req.json().catch(() => null);
+  const msg = upd?.message;
+  if (!msg?.text || !msg.chat) return ok();
+  const chatId: number = msg.chat.id;
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  // Liên kết: /link <khóa lấy trong MONEVO>
+  const link = String(msg.text).trim().match(LINK_RE);
+  if (link) {
+    const { data: owner } = await db.from("bank_keys").select("user_id").eq("key", link[1].toLowerCase()).maybeSingle();
+    if (!owner) { await say(chatId, "Khóa không hợp lệ. Lấy lại khóa trong MONEVO, mục Kết nối ngân hàng."); return ok(); }
+    await db.from("bank_keys").update({ telegram_chat_id: chatId }).eq("user_id", owner.user_id);
+    await say(chatId, "Đã liên kết với MONEVO. Chia sẻ tin biến động vào đây để ghi nhận.");
+    return ok();
+  }
+
+  const { data: linked } = await db.from("bank_keys").select("user_id").eq("telegram_chat_id", chatId).maybeSingle();
+  if (!linked) { await say(chatId, "Chưa liên kết. Gửi: /link <khóa lấy trong MONEVO>"); return ok(); }
+
+  if (OTP_RE.test(msg.text)) {
+    await say(chatId, "Tin này có vẻ chứa OTP hoặc mật khẩu nên đã bỏ qua. Không chia sẻ tin như vậy.");
+    return ok();
+  }
+
+  // Ngày theo giờ Việt Nam để khớp ngày giao dịch
+  const vnDate = new Date((msg.date + 7 * 3600) * 1000).toISOString();
+  const p = parseEmail({ id: String(msg.message_id), subject: "", body: String(msg.text), date: vnDate });
+  if (!p.item) { await say(chatId, "Không nhận ra biến động trong tin này."); return ok(); }
+  const it = p.item;
+
+  const row = {
+    user_id: linked.user_id,
+    provider: "telegram",
+    bank_txn_id: it.id,
+    direction: it.direction,
+    amount: it.amount,
+    occurred_date: it.date,
+    content: it.content.slice(0, 500),
+    balance: it.balance ?? null,
+  };
+  const opts = { onConflict: "user_id,provider,bank_txn_id,code", ignoreDuplicates: true };
+  const codes = [...new Set((it.search ?? it.content).toUpperCase().match(CODE_RE) ?? [])];
+  let hit = false;
+  for (const code of codes) {
+    const { data: rows } = await db.from("transactions").select("id")
+      .eq("user_id", linked.user_id).eq("data->>code", code).limit(1);
+    if (!rows?.length) continue;
+    const { error } = await db.from("bank_events").upsert({ ...row, code }, opts);
+    if (error) { await say(chatId, "Lỗi ghi dữ liệu, vui lòng chia sẻ lại sau."); return new Response("retry", { status: 500 }); }
+    hit = true;
+  }
+  if (!hit) {
+    const { error } = await db.from("bank_events").upsert({ ...row, code: "" }, opts);
+    if (error) { await say(chatId, "Lỗi ghi dữ liệu, vui lòng chia sẻ lại sau."); return new Response("retry", { status: 500 }); }
+  }
+  const sign = it.direction === "in" ? "+" : "−";
+  await say(chatId, `Đã ghi nhận ${sign}${it.amount.toLocaleString("vi-VN")} ₫ (${it.date}).`);
+  return ok();
+});
