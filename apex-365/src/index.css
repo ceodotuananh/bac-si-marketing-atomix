@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f5f7f5; --card: #ffffff; --soft: #eef3ef; --line: #e3e9e4; --line-strong: #cfd9d1;
+  --ink: #1d2b24; --mute: #5f6c65; --brand: #1f7753; --brand-ink: #ffffff; --brand-soft: #e4f1ea;
+  --gold: #e8c878; --gold-ink: #7a5a12; --gold-soft: #fbf3df;
+  --danger: #b3382c; --danger-soft: #fbeae8; --side: #142e29; --side-2: #173c32;
+  --s1: #258a61; --s2: #c2902f; --grid: #e3e9e4;
+}
+.dark {
+  --bg: #0d1916; --card: #14231f; --soft: #1a2d28; --line: #24382f; --line-strong: #365045;
+  --ink: #e8efea; --mute: #9db0a6; --brand: #4fbf8f; --brand-ink: #0b1f18; --brand-soft: #1b3a2f;
+  --gold: #e8c878; --gold-ink: #ecd08a; --gold-soft: #33301d;
+  --danger: #f08b80; --danger-soft: #3a211e; --side: #0a1512; --side-2: #142c25;
+  --s1: #35a578; --s2: #bd8a2c; --grid: #24382f;
+  color-scheme: dark;
+}
+@theme inline {
+  --font-sans: 'Be Vietnam Pro', Inter, system-ui, sans-serif;
+  --color-bg: var(--bg); --color-card: var(--card); --color-soft: var(--soft); --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink); --color-mute: var(--mute); --color-brand: var(--brand); --color-brand-ink: var(--brand-ink); --color-brand-soft: var(--brand-soft);
+  --color-gold: var(--gold); --color-gold-ink: var(--gold-ink); --color-gold-soft: var(--gold-soft);
+  --color-danger: var(--danger); --color-danger-soft: var(--danger-soft); --color-side: var(--side); --color-side-2: var(--side-2);
+}
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; font-size: 15px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+  button, select, summary, [role='button'] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.011em; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(9 20 17 / 0.55); }
+}
+@layer components {
+  .control { @apply w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-[15px] text-ink placeholder:text-mute/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20; }
+  .card { @apply rounded-2xl border border-line bg-card; }
+  .prose-apex p { @apply mb-3 leading-[1.75]; max-width: 68ch; }
+  .prose-apex li { max-width: 66ch; @apply leading-[1.7]; }
+}
+@media (max-width: 640px) { .control { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media print {
+  .no-print { display: none !important; }
+  :root, .dark { --bg: #fff; --card: #fff; --ink: #111; --mute: #444; --line: #ccc; --soft: #f4f4f4; color-scheme: light; }
+  body { font-size: 11pt; }
+  .card { break-inside: avoid; }
+  main { padding: 0 !important; margin: 0 !important; }
+}
