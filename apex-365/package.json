@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:rls": "bash tests/db/run.sh",
-    "seed:generate": "vite-node scripts/generate-seed.ts"
+    "seed:generate": "vite-node scripts/generate-seed.ts",
+    "test:cloud": "bash tests/e2e/cloud.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

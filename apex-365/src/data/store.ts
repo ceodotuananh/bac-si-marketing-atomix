@@ -9,7 +9,7 @@ const empty = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as
 
 /**
  * Store trong bộ nhớ + ghi trễ. Thay đổi hiện ngay trên giao diện; bản ghi "bẩn" được
- * upsert theo lô sau 400ms, cha trước con sau. Ghi lỗi thì giữ trong hàng đợi để thử lại,
+ * upsert theo lô sau 50ms (Local) hoặc 400ms (Supabase), cha trước con sau. Ghi lỗi thì giữ trong hàng đợi để thử lại,
  * không bao giờ bỏ nội dung người dùng đã nhập.
  */
 export class Store {
@@ -110,7 +110,8 @@ export class Store {
   private touch() {
     this.save = 'saving'; this.emit()
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.flush(), 400)
+    // IndexedDB ghi rất nhanh nên gần như ghi ngay; Supabase gom lại để bớt yêu cầu mạng.
+    this.timer = setTimeout(() => void this.flush(), this.repo?.kind === 'local' ? 50 : 400)
   }
   async flush(): Promise<void> {
     clearTimeout(this.timer)
@@ -121,7 +122,8 @@ export class Store {
     const left = this.pending()
     if (!left) this.save = 'saved'
     this.emit()
-    if (left && this.save === 'saving') this.timer = setTimeout(() => void this.flush(), 400)
+    // Máy chủ lỗi thì tự thử lại sau 10 giây, không đợi người dùng sửa tiếp.
+    if (left) { clearTimeout(this.timer); this.timer = setTimeout(() => void this.flush(), this.save === 'error' ? 10_000 : 400) }
   }
   private async write() {
     const { repo } = this

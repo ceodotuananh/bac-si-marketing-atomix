@@ -81,7 +81,7 @@ export function App() {
 
   useEffect(() => {
     const hide = () => { if (document.visibilityState === 'hidden') void db.flush(); else void db.refresh().then(() => db.userId && syncNotifications()).catch(() => {}) }
-    const leave = (e: BeforeUnloadEvent) => { if (db.pending()) { void db.flush(); if (db.repo?.kind === 'supabase') e.preventDefault() } }
+    const leave = (e: BeforeUnloadEvent) => { if (db.pending()) { void db.flush(); e.preventDefault() } }
     const online = () => { if (db.save === 'error') void db.flush() }
     document.addEventListener('visibilitychange', hide); addEventListener('beforeunload', leave); addEventListener('online', online)
     return () => { document.removeEventListener('visibilitychange', hide); removeEventListener('beforeunload', leave); removeEventListener('online', online) }

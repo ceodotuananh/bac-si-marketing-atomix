@@ -5,7 +5,7 @@ import { db, useTable } from '@/data/store'
 import { ASSET_STATUS, ASSET_TYPE } from '@/data/specs'
 import type { Asset } from '@/data/types'
 import { cn, vnd } from '@/lib/utils'
-import { addDays, dayOfTs, fmtDate, fmtMonth, lastMonths, monthOf, today } from '@/lib/dates'
+import { addDays, dayOfTs, fmtDate, lastMonths, monthOf, today } from '@/lib/dates'
 import { Badge, Button, Card, Empty, Page, Progress, Select, Stat, toast } from '@/components/ui'
 import { LinkChip, openEditor, opts, RecordActions, Tags, useFilter } from '@/components/records'
 import { Bars, Columns } from '@/components/charts'
@@ -17,7 +17,7 @@ export const recordUse = (a: Asset) => {
 const needsUpgrade = (a: Asset) => a.status === 'needs_upgrade' || (a.status === 'active' && a.completeness < 60)
 /** Chưa khai thác: có từ hơn 30 ngày mà chưa dùng, hoặc 90 ngày chưa dùng lại. */
 const idle = (a: Asset) => a.status !== 'retired' && (a.usage_count === 0 ? a.created_on <= addDays(today(), -30) : !!a.last_used_on && a.last_used_on <= addDays(today(), -90))
-export const assetsByMonth = (rows: Asset[], n = 12) => lastMonths(today(), n).map((m) => ({ label: fmtMonth(m).slice(0, 5) + m.slice(2, 4), value: rows.filter((a) => monthOf(a.created_on) === m).length }))
+export const assetsByMonth = (rows: Asset[], n = 12) => lastMonths(today(), n).map((m) => ({ label: `${m.slice(5)}/${m.slice(2, 4)}`, value: rows.filter((a) => monthOf(a.created_on) === m).length }))
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : null)
 
 export default function Compounding() {

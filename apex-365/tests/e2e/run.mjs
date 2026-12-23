@@ -25,7 +25,7 @@ async function open() {
   const page = await ctx.newPage()
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(`${page.url()} ${m.text()}`) })
   page.on('pageerror', (e) => errors.push(`${page.url()} ${e.message}`))
-  const go = async (p) => { await page.goto(URL + p); await page.locator('h1').first().waitFor() }
+  const go = async (p) => { await page.getByText('Đang lưu').waitFor({ state: 'hidden' }); await page.goto(URL + p); await page.locator('h1').first().waitFor() }
   const btn = (name, exact = false) => page.getByRole('button', { name, exact })
   const dlg = () => page.locator('dialog[open]')
   const saved = async () => { await page.waitForTimeout(700) }

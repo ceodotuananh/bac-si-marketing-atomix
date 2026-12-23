@@ -36,7 +36,7 @@ export function Trend({ data, series, domain, height = 220, empty, unit = '' }: 
       <LineChart data={data} margin={{ top: 10, right: 12, left: -14, bottom: 0 }}>
         <CartesianGrid stroke="var(--grid)" vertical={false} />
         <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: 'var(--grid)' }} minTickGap={16} />
-        <YAxis tick={tick} tickLine={false} axisLine={false} domain={domain ?? [0, 'auto']} allowDecimals={false} width={48} />
+        <YAxis tick={tick} tickLine={false} axisLine={false} domain={domain ?? [0, 'auto']} ticks={domain && [0, 1, 2, 3, 4, 5].map((i) => (domain[1] / 5) * i)} allowDecimals={false} width={48} />
         <Tooltip {...tip} formatter={(v) => `${nf(Number(v), 1)}${unit}`} cursor={{ stroke: 'var(--line-strong)' }} />
         {series.map((s, i) => <Line key={s.key} dataKey={s.key} name={s.name} stroke={COLORS[i]} strokeDasharray={DASH[i]} strokeWidth={2} dot={{ r: 4, fill: COLORS[i], stroke: 'var(--card)', strokeWidth: 2 }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />)}
       </LineChart>
@@ -74,10 +74,10 @@ export function RadarView({ data, height = 280 }: { data: { label: string; value
   return (
     <div style={{ height }} role="img" aria-label={`Biểu đồ radar: ${data.map((d) => `${d.label} ${d.value}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <RadarChart data={data} outerRadius="70%">
+        <RadarChart data={data} outerRadius="62%">
           <PolarGrid stroke="var(--line-strong)" />
-          <PolarAngleAxis dataKey="label" tick={tick} />
-          <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
+          <PolarAngleAxis tickFormatter={(v: string) => v.replace("Efficiency", "Eff.")} dataKey="label" tick={tick} />
+          <PolarRadiusAxis domain={[0, 10]} tickCount={6} tick={false} axisLine={false} />
           <Tooltip {...tip} />
           <Radar dataKey="value" name="Điểm" stroke="var(--s1)" strokeWidth={2} fill="var(--s1)" fillOpacity={0.18} dot={{ r: 3.5, fill: 'var(--s1)' }} isAnimationActive={false} />
         </RadarChart>
