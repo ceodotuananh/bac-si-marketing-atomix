@@ -49,7 +49,7 @@ function Board({ list }: { list: Project[] }) {
           <div className="grid min-h-16 content-start gap-2">{col.map((p) => {
             const k = tasks.filter((x) => x.project_id === p.id), done = k.filter((x) => x.done).length
             return <article key={p.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', p.id)} className="card cursor-grab p-3">
-              <Link to={`/business/${p.id}`} className="font-semibold hover:text-brand">{p.title}</Link><p className="text-[13px] text-mute">{PROJECT_TYPE[p.project_type as keyof typeof PROJECT_TYPE]}{p.due_on && `, hạn ${fmtDate(p.due_on)}`}</p>
+              <Link to={`/business/${p.id}`} draggable={false} className="font-semibold hover:text-brand">{p.title}</Link><p className="text-[13px] text-mute">{PROJECT_TYPE[p.project_type as keyof typeof PROJECT_TYPE]}{p.due_on && `, hạn ${fmtDate(p.due_on)}`}</p>
               {k.length > 0 && <div className="mt-2"><Progress value={done / k.length} label={`Tiến độ ${p.title}`} /></div>}
               <Select className="mt-2" aria-label={`Giai đoạn của ${p.title}`} value={p.stage} onChange={(v) => setStage(p, v as Stage)} options={opts(STAGES)} />
             </article>

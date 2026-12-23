@@ -25,7 +25,8 @@ export const saveProgress = (slug: string, patch: Partial<ArticleProgress>) => {
   if (cur) db.update('article_progress', cur.id, patch)
   else db.insert('article_progress', { article_slug: slug, last_read_on: today(), ...patch })
 }
-export const markRead = (slug: string) => saveProgress(slug, { status: 'read', last_read_on: today(), review_stage: 0, next_review_on: addDays(today(), REVIEW_GAPS[0]) })
+/** Bài đã áp dụng thì giữ nguyên trạng thái, chỉ đặt lại lịch ôn. */
+export const markRead = (slug: string) => saveProgress(slug, { status: db.rows('article_progress').find((r) => r.article_slug === slug)?.status === 'applied' ? 'applied' : 'read', last_read_on: today(), review_stage: 0, next_review_on: addDays(today(), REVIEW_GAPS[0]) })
 /** Nhớ tốt → giãn khoảng lặp; chưa nhớ → quay về mốc đầu. */
 export const recall = (p: ArticleProgress, ok: boolean) => {
   const stage = ok ? p.review_stage + 1 : 0

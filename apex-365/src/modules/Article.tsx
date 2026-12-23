@@ -39,7 +39,7 @@ export default function ArticlePage() {
     <Page title={a.title} vi={a.subtitle} action={<>
       {mine ? <RecordActions table="knowledge_articles" row={mine} onEdit={() => setEdit(true)} afterTrash={() => go('/knowledge')} /> :
         <Button variant="outline" aria-pressed={!!p?.favorite} onClick={() => saveProgress(slug, { favorite: !p?.favorite })}><Star className={cn('size-4', p?.favorite && 'fill-gold text-gold-ink')} />{p?.favorite ? 'Đã thích' : 'Yêu thích'}</Button>}
-      <Button onClick={() => { markRead(slug); toast('Đã đánh dấu đọc. Lần ôn đầu tiên là ngày mai.') }}><BookOpenCheck className="size-4" />{p?.last_read_on && p.status !== 'reading' ? 'Đọc lại xong' : 'Đánh dấu đã đọc'}</Button></>}>
+      <Button onClick={() => { markRead(slug); toast('Đã đánh dấu đọc. Lần ôn đầu tiên là ngày mai.') }}><BookOpenCheck className="size-4" />{p?.next_review_on || p?.review_stage ? 'Đọc lại xong' : 'Đánh dấu đã đọc'}</Button></>}>
       <Link to={`/knowledge?cat=${a.category_id}`} className="no-print -mt-2 inline-flex items-center gap-1.5 text-sm text-mute hover:text-ink"><ArrowLeft className="size-4" />{CATEGORIES.find((c) => c.id === a.category_id)?.name}</Link>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
         <article className="card min-w-0 p-5 sm:p-8">
